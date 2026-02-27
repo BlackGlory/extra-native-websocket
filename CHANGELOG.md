@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.5.1](https://github.com/BlackGlory/extra-native-websocket/compare/v0.5.0...v0.5.1) (2026-02-27)
+
+
+### Bug Fixes
+
+* **auto-reconnect, auto-reconnect-with-exponential-backoff:** add missing signals ([eb76d5d](https://github.com/BlackGlory/extra-native-websocket/commit/eb76d5d05f2234b307606ef36e485045e083a667))
+
 ## [0.5.0](https://github.com/BlackGlory/extra-native-websocket/compare/v0.4.1...v0.5.0) (2025-07-21)
 
 
