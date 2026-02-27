@@ -40,6 +40,7 @@ export function autoReconnect(
 
         removeCloseListener()
         removeCloseListener = ws.once('close', closeListener)
+
         break
       } catch {
         pass()

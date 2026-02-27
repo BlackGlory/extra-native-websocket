@@ -58,10 +58,10 @@ export function autoReconnectWithExponentialBackOff(
 
         removeCloseListener()
         removeCloseListener = ws.once('close', closeListener)
+
         break
       } catch {
         retries++
-        pass()
       }
     }
   }
