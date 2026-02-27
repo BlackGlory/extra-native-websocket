@@ -1,6 +1,6 @@
 import { ExtraNativeWebSocket, State } from '@src/extra-native-websocket.js'
 import { delay } from 'extra-promise'
-import { AbortController, timeoutSignal } from 'extra-abort'
+import { AbortController, timeoutSignal, raceAbortSignals } from 'extra-abort'
 import { pass } from '@blackglory/prelude'
 import { waitForFunction } from '@blackglory/wait-for'
 
@@ -17,6 +17,7 @@ export function autoReconnect(
 
   return () => {
     controller.abort()
+
     removeCloseListener()
     removeErrorListener()
   }
@@ -31,12 +32,13 @@ export function autoReconnect(
       try {
         await waitForFunction(() => ws.getState() === State.Closed)
         await ws.connect(
-          connectTimeout
-        ? timeoutSignal(connectTimeout)
-        : undefined
+          raceAbortSignals([
+            connectTimeout && timeoutSignal(connectTimeout)
+          , controller.signal
+          ])
         )
-        if (controller.signal.aborted) return
 
+        removeCloseListener()
         removeCloseListener = ws.once('close', closeListener)
         break
       } catch {

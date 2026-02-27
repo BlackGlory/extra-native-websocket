@@ -3,7 +3,7 @@ import { calculateExponentialBackoffTimeout } from 'extra-timers'
 import { pass } from '@blackglory/prelude'
 import { delay } from 'extra-promise'
 import { waitForFunction } from '@blackglory/wait-for'
-import { AbortController, timeoutSignal } from 'extra-abort'
+import { AbortController, timeoutSignal, raceAbortSignals } from 'extra-abort'
 
 export function autoReconnectWithExponentialBackOff(
   ws: ExtraNativeWebSocket
@@ -28,6 +28,7 @@ export function autoReconnectWithExponentialBackOff(
 
   return () => {
     controller.abort()
+
     removeCloseListener()
     removeErrorListener()
   }
@@ -49,12 +50,13 @@ export function autoReconnectWithExponentialBackOff(
       try {
         await waitForFunction(() => ws.getState() === State.Closed)
         await ws.connect(
-          connectTimeout
-        ? timeoutSignal(connectTimeout)
-        : undefined
+          raceAbortSignals([
+            connectTimeout && timeoutSignal(connectTimeout)
+          , controller.signal
+          ])
         )
-        if (controller.signal.aborted) return
 
+        removeCloseListener()
         removeCloseListener = ws.once('close', closeListener)
         break
       } catch {
