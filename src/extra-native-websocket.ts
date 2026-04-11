@@ -2,6 +2,7 @@ import { assert } from '@blackglory/prelude'
 import { WebSocketError } from './websocket-error.js'
 import { Queue, Emitter } from '@blackglory/structures'
 import { SyncDestructor } from 'extra-defer'
+import { assertNever } from 'assert-never'
 
 export enum BinaryType {
   Blob
@@ -61,13 +62,17 @@ export class ExtraNativeWebSocket extends Emitter<{
 
     if (this.instance) {
       switch (val) {
-        case BinaryType.Blob:
+        case BinaryType.Blob: {
           this.instance.binaryType = 'blob'
+
           break
-        case BinaryType.ArrayBuffer:
+        }
+        case BinaryType.ArrayBuffer: {
           this.instance.binaryType = 'arraybuffer'
+
           break
-        default: throw new Error('Unknown binary type')
+        }
+        default: assertNever(val, 'Unknown binary type')
       }
     }
   }
