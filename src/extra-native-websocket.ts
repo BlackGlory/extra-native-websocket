@@ -126,6 +126,8 @@ export class ExtraNativeWebSocket extends Emitter<{
         destructor.execute()
         ws.close()
 
+        if (self.instance === ws) self.instance = undefined
+
         reject(signal.reason)
       }
 
@@ -134,6 +136,8 @@ export class ExtraNativeWebSocket extends Emitter<{
 
         function closeListener(event: CloseEvent): void {
           destructor.execute()
+
+          if (self.instance === ws) self.instance = undefined
 
           reject(new WebSocketError(event.code, event.reason))
         }
@@ -152,7 +156,10 @@ export class ExtraNativeWebSocket extends Emitter<{
 
   close(code?: number, reason?: string): Promise<void> {
     return new Promise<void>(resolve => {
-      assert(this.instance, 'WebSocket is not created')
+      const self = this
+
+      const ws = this.instance
+      if (!ws) return resolve()
 
       switch (this.getState()) {
         case State.Closed: {
@@ -161,14 +168,20 @@ export class ExtraNativeWebSocket extends Emitter<{
           break
         }
         case State.Closing: {
-          this.instance.addEventListener('close', () => resolve(), { once: true })
+          ws.addEventListener('close', closeListener, { once: true })
 
           break
         }
         default: {
-          this.instance.addEventListener('close', () => resolve(), { once: true })
-          this.instance.close(code, reason)
+          ws.addEventListener('close', closeListener, { once: true })
+          ws.close(code, reason)
         }
+      }
+
+      function closeListener(): void {
+        if (self.instance === ws) self.instance = undefined
+
+        resolve()
       }
     })
   }
