@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### [0.5.2](https://github.com/BlackGlory/extra-native-websocket/compare/v0.5.1...v0.5.2) (2026-05-24)
+
+
+### Features
+
+* remove the instance after an error or close event ([5bdef29](https://github.com/BlackGlory/extra-native-websocket/commit/5bdef292f1ad7adf026b7d298b96709e3ef64e1c))
+
 ### [0.5.1](https://github.com/BlackGlory/extra-native-websocket/compare/v0.5.0...v0.5.1) (2026-02-27)
 
 
