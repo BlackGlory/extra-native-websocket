@@ -146,8 +146,9 @@ export class ExtraNativeWebSocket extends Emitter<{
       function openListener(event: Event): void {
         ws.removeEventListener('error', errorListener)
 
-        for (let size = self.unsentMessages.size; size--;) {
-          self.send(self.unsentMessages.dequeue()!)
+        while (self.unsentMessages.size) {
+          const message = self.unsentMessages.dequeue()!
+          self.send(message)
         }
         resolve()
       }
@@ -188,7 +189,9 @@ export class ExtraNativeWebSocket extends Emitter<{
 
   send(data: Data): void {
     if (this.getState() === State.Connected) {
-      this.instance!.send(data)
+      assert(this.instance, 'WebSocket is not created')
+
+      this.instance.send(data)
     } else {
       this.unsentMessages.enqueue(data)
     }
