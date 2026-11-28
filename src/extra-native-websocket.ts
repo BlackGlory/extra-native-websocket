@@ -131,7 +131,9 @@ export class ExtraNativeWebSocket extends Emitter<{
       })
 
       ws.addEventListener('close', closeEventForwarder)
-      eventForwardingDestructor.defer(() => ws.removeEventListener('close', closeEventForwarder))
+      eventForwardingDestructor.defer(() => {
+        ws.removeEventListener('close', closeEventForwarder)
+      })
 
       function connectAbortListener(): void {
         assert(signal)
