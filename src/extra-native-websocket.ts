@@ -23,7 +23,10 @@ enum ReadyState {
 , CLOSED = 3
 }
 
-type Data = string | Blob | BufferSource
+type Data =
+| string
+| Blob
+| BufferSource
 
 export class ExtraNativeWebSocket extends Emitter<{
   open: [event: Event]
@@ -46,7 +49,7 @@ export class ExtraNativeWebSocket extends Emitter<{
         case ReadyState.OPEN: return State.Connected
         case ReadyState.CLOSING: return State.Closing
         case ReadyState.CLOSED: return State.Closed
-        default: throw new Error('Unknown state')
+        default: assertNever(this.instance.readyState, 'Unknown state')
       }
     } else {
       return State.Closed
@@ -92,6 +95,7 @@ export class ExtraNativeWebSocket extends Emitter<{
       signal?.addEventListener('abort', abortListener, { once: true })
 
       const destructor = new SyncDestructor()
+
       ws.addEventListener('error', errorListener, { once: true })
       destructor.defer(() => ws.removeEventListener('error', errorListener))
 
@@ -100,16 +104,19 @@ export class ExtraNativeWebSocket extends Emitter<{
         ws.addEventListener('open', listener)
         destructor.defer(() => ws.removeEventListener('open', listener))
       }
+
       {
         const listener = (event: MessageEvent) => this.emit('message', event)
         ws.addEventListener('message', listener)
         destructor.defer(() => ws.removeEventListener('message', listener))
       }
+
       {
         const listener = (event: Event) => this.emit('error', event)
         ws.addEventListener('error', listener)
         destructor.defer(() => ws.removeEventListener('error', listener))
       }
+
       {
         const listener = (event: CloseEvent) => this.emit('close', event)
         ws.addEventListener('close', listener)
@@ -123,6 +130,9 @@ export class ExtraNativeWebSocket extends Emitter<{
       function abortListener(): void {
         assert(signal)
 
+        ws.removeEventListener('error', errorListener)
+        ws.removeEventListener('open', openListener)
+
         destructor.execute()
         ws.close()
 
@@ -132,6 +142,9 @@ export class ExtraNativeWebSocket extends Emitter<{
       }
 
       function errorListener(event: Event): void {
+        signal?.removeEventListener('abort', abortListener)
+        ws.removeEventListener('open', openListener)
+
         ws.addEventListener('close', closeListener, { once: true })
 
         function closeListener(event: CloseEvent): void {
@@ -144,6 +157,7 @@ export class ExtraNativeWebSocket extends Emitter<{
       }
 
       function openListener(event: Event): void {
+        signal?.removeEventListener('abort', abortListener)
         ws.removeEventListener('error', errorListener)
 
         while (self.unsentMessages.size) {
