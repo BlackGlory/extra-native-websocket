@@ -48,7 +48,7 @@ class ExtraNativeWebSocket extends Emitter<{
    */
   connect(signal?: AbortSignal): Promise<void>
   close(code?: number, reason?: string): Promise<void>
-  send(data: string | ArrayBufferLike | Blob | ArrayBufferView): void
+  send(data: string | Blob | BufferSource): void
 }
 ```
 

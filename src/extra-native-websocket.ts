@@ -23,7 +23,7 @@ enum ReadyState {
 , CLOSED = 3
 }
 
-type Data = string | ArrayBufferLike | Blob | ArrayBufferView
+type Data = string | Blob | BufferSource
 
 export class ExtraNativeWebSocket extends Emitter<{
   open: [event: Event]
