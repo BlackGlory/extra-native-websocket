@@ -92,48 +92,53 @@ export class ExtraNativeWebSocket extends Emitter<{
       const ws = this.createWebSocket()
       this.instance = ws
 
-      signal?.addEventListener('abort', abortListener, { once: true })
-
-      const destructor = new SyncDestructor()
-
-      ws.addEventListener('error', errorListener, { once: true })
-      destructor.defer(() => ws.removeEventListener('error', errorListener))
-
-      {
-        const listener = (event: Event) => this.emit('open', event)
-        ws.addEventListener('open', listener)
-        destructor.defer(() => ws.removeEventListener('open', listener))
-      }
-
-      {
-        const listener = (event: MessageEvent) => this.emit('message', event)
-        ws.addEventListener('message', listener)
-        destructor.defer(() => ws.removeEventListener('message', listener))
-      }
-
-      {
-        const listener = (event: Event) => this.emit('error', event)
-        ws.addEventListener('error', listener)
-        destructor.defer(() => ws.removeEventListener('error', listener))
-      }
-
-      {
-        const listener = (event: CloseEvent) => this.emit('close', event)
-        ws.addEventListener('close', listener)
-        destructor.defer(() => ws.removeEventListener('close', listener))
-      }
-
       this.setBinaryType(this.binaryType)
 
-      ws.addEventListener('open', openListener, { once: true })
+      const connectEventListenerDestructor = new SyncDestructor()
 
-      function abortListener(): void {
+      if (signal) {
+        signal.addEventListener('abort', connectAbortListener, { once: true })
+        connectEventListenerDestructor.defer(() => {
+          signal.removeEventListener('abort', connectAbortListener)
+        })
+      }
+
+      ws.addEventListener('error', connectErrorListener, { once: true })
+      connectEventListenerDestructor.defer(() => {
+        ws.removeEventListener('error', connectErrorListener)
+      })
+
+      ws.addEventListener('open', connectOpenListener, { once: true })
+      connectEventListenerDestructor.defer(() => {
+        ws.removeEventListener('open', connectOpenListener)
+      })
+
+      const eventForwardingDestructor = new SyncDestructor()
+
+      ws.addEventListener('open', openEventForwarder)
+      eventForwardingDestructor.defer(() => {
+        ws.removeEventListener('open', openEventForwarder)
+      })
+
+      ws.addEventListener('message', messageEventForwarder)
+      eventForwardingDestructor.defer(() => {
+        ws.removeEventListener('message', messageEventForwarder)
+      })
+
+      ws.addEventListener('error', errorEventForwarder)
+      eventForwardingDestructor.defer(() => {
+        ws.removeEventListener('error', errorEventForwarder)
+      })
+
+      ws.addEventListener('close', closeEventForwarder)
+      eventForwardingDestructor.defer(() => ws.removeEventListener('close', closeEventForwarder))
+
+      function connectAbortListener(): void {
         assert(signal)
 
-        ws.removeEventListener('error', errorListener)
-        ws.removeEventListener('open', openListener)
+        connectEventListenerDestructor.execute()
+        eventForwardingDestructor.execute()
 
-        destructor.execute()
         ws.close()
 
         if (self.instance === ws) self.instance = undefined
@@ -141,30 +146,43 @@ export class ExtraNativeWebSocket extends Emitter<{
         reject(signal.reason)
       }
 
-      function errorListener(event: Event): void {
-        signal?.removeEventListener('abort', abortListener)
-        ws.removeEventListener('open', openListener)
+      function connectErrorListener(event: Event): void {
+        connectEventListenerDestructor.execute()
+        eventForwardingDestructor.execute()
 
         ws.addEventListener('close', closeListener, { once: true })
 
         function closeListener(event: CloseEvent): void {
-          destructor.execute()
-
           if (self.instance === ws) self.instance = undefined
 
           reject(new WebSocketError(event.code, event.reason))
         }
       }
 
-      function openListener(event: Event): void {
-        signal?.removeEventListener('abort', abortListener)
-        ws.removeEventListener('error', errorListener)
+      function connectOpenListener(event: Event): void {
+        connectEventListenerDestructor.execute()
 
         while (self.unsentMessages.size) {
           const message = self.unsentMessages.dequeue()!
           self.send(message)
         }
         resolve()
+      }
+
+      function openEventForwarder(event: Event): void {
+        self.emit('open', event)
+      }
+
+      function messageEventForwarder(event: MessageEvent): void {
+        self.emit('message', event)
+      }
+
+      function errorEventForwarder(event: Event) {
+        self.emit('error', event)
+      }
+
+      function closeEventForwarder(event: CloseEvent): void {
+        self.emit('close', event)
       }
     })
   }
