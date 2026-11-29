@@ -1,10 +1,12 @@
-import { describe, test, expect, vi as jest } from 'vitest'
+import { describe, test, expect, vi } from 'vitest'
 import { ExtraNativeWebSocket, State } from '@src/extra-native-websocket.js'
 import { WebSocketError } from '@src/websocket-error.js'
 import { WebSocketServer } from 'ws'
 import { delay, promisify } from 'extra-promise'
 import { getErrorPromise } from 'return-style'
 import { waitForEmitter } from '@blackglory/wait-for'
+import http from 'http'
+import { pass } from '@blackglory/prelude'
 
 describe('ExtraNativeWebsocket', () => {
   test('initial state is CLOSED', () => {
@@ -15,22 +17,128 @@ describe('ExtraNativeWebsocket', () => {
     expect(result).toBe(State.Closed)
   })
 
-  test('connect', async () => {
-    const server = new WebSocketServer({ port: 8080 })
+  describe('connect', () => {
+    test('general', async () => {
+      const server = new WebSocketServer({ port: 8080 })
+      const onOpen = vi.fn()
+      const ws = new ExtraNativeWebSocket(() => new WebSocket('ws://localhost:8080'))
+      ws.on('open', onOpen)
 
-    const ws = new ExtraNativeWebSocket(() => new WebSocket('ws://localhost:8080'))
-    try {
-      const promise = ws.connect()
-      const state1 = ws.getState()
-      await promise
-      const state2 = ws.getState()
+      try {
+        const promise = ws.connect()
+        const state1 = ws.getState()
+        await promise
+        const state2 = ws.getState()
 
-      expect(state1).toBe(State.Connecting)
-      expect(state2).toBe(State.Connected)
-    } finally {
-      await ws.close()
-      await promisify(server.close.bind(server))()
-    }
+        expect(state1).toBe(State.Connecting)
+        expect(state2).toBe(State.Connected)
+        expect(onOpen).toHaveBeenCalledOnce()
+      } finally {
+        await ws.close()
+        await promisify(server.close.bind(server))()
+      }
+    })
+
+    describe('with signal', () => {
+      test('aborted before the call', async () => {
+        const customError = new Error('custom error')
+        const controller = new AbortController()
+        controller.abort(customError)
+        const onOpen = vi.fn()
+        const onClose = vi.fn()
+        const onError = vi.fn()
+        const ws = new ExtraNativeWebSocket(() => new WebSocket('ws://localhost:8080'))
+        ws.on('open', onOpen)
+        ws.on('error', onError)
+        ws.on('close', onClose)
+
+        const err = await getErrorPromise(ws.connect(controller.signal))
+
+        expect(err).toBe(customError)
+        expect(onOpen).not.toHaveBeenCalled()
+        expect(onError).not.toHaveBeenCalled()
+        expect(onClose).not.toHaveBeenCalled()
+      })
+
+      test('aborted during the call', async () => {
+        const server = http.createServer()
+        server.on('upgrade', pass)
+        await new Promise<void>(resolve => {
+          server.listen(8080, 'localhost', resolve)
+        })
+        const customError = new Error('custom error')
+        const controller = new AbortController()
+        const onOpen = vi.fn()
+        const onClose = vi.fn()
+        const onError = vi.fn()
+        const ws = new ExtraNativeWebSocket(() => new WebSocket('ws://localhost:8080'))
+        ws.on('open', onOpen)
+        ws.on('error', onError)
+        ws.on('close', onClose)
+
+        try {
+          const promise = getErrorPromise(ws.connect(controller.signal))
+          const state1 = ws.getState()
+          controller.abort(customError)
+          const err = await promise
+          const state2 = ws.getState()
+
+          expect(state1).toBe(State.Connecting)
+          expect(state2).toBe(State.Closed)
+          expect(err).toBe(customError)
+          expect(onOpen).not.toHaveBeenCalled()
+          expect(onError).not.toHaveBeenCalled()
+          expect(onClose).not.toHaveBeenCalled()
+        } finally {
+          await ws.close()
+          await promisify(server.close.bind(server))()
+        }
+      })
+
+      test('aborted after the call', async () => {
+        const controller = new AbortController()
+        const server = new WebSocketServer({ port: 8080 })
+        const onOpen = vi.fn()
+        const onError = vi.fn()
+        const onClose = vi.fn()
+        const ws = new ExtraNativeWebSocket(() => new WebSocket('ws://localhost:8080'))
+        ws.on('open', onOpen)
+        ws.on('error', onError)
+        ws.on('close', onClose)
+
+        try {
+          await ws.connect(controller.signal)
+          controller.abort()
+          await delay(1000)
+
+          expect(ws.getState()).toBe(State.Connected)
+          expect(onOpen).toHaveBeenCalledOnce()
+          expect(onError).not.toHaveBeenCalled()
+          expect(onClose).not.toHaveBeenCalled()
+        } finally {
+          await ws.close()
+          await promisify(server.close.bind(server))()
+        }
+      })
+    })
+
+    test('server is not open', async () => {
+      const onOpen = vi.fn()
+      const onError = vi.fn()
+      const onClose = vi.fn()
+      const ws = new ExtraNativeWebSocket(() => new WebSocket('ws://localhost:8080'))
+      ws.on('open', onOpen)
+      ws.on('error', onError)
+      ws.on('close', onClose)
+
+      const err = await getErrorPromise(ws.connect())
+
+      expect(err).toBeInstanceOf(WebSocketError)
+      expect((err as WebSocketError).code).toBe(1006)
+      expect(onOpen).not.toHaveBeenCalled()
+      expect(onError).not.toHaveBeenCalled()
+      expect(onClose).not.toHaveBeenCalled()
+    })
   })
 
   describe('send', () => {
@@ -41,12 +149,12 @@ describe('ExtraNativeWebsocket', () => {
         }
       }
       const server = new WebSocketServer({ port: 8080 })
-      const messageListener = jest.fn()
+      const messageListener = vi.fn()
       server.on('connection', socket => {
         socket.addEventListener('message', event => messageListener(event.data))
       })
-
       const ws = new TestWebSocket(() => new WebSocket('ws://localhost:8080'))
+
       try {
         ws.send('foo')
         const countOfUnsentMessages1 = ws.countUnsentMessages()
@@ -64,13 +172,12 @@ describe('ExtraNativeWebsocket', () => {
       }
     })
 
-    test('connect', async () => {
+    test('connected', async () => {
       const server = new WebSocketServer({ port: 8080 })
-      const messageListener = jest.fn()
+      const onMessage = vi.fn()
       server.on('connection', socket => {
-        socket.addEventListener('message', event => messageListener(event.data))
+        socket.addEventListener('message', event => onMessage(event.data))
       })
-
       const ws = new ExtraNativeWebSocket(() => new WebSocket('ws://localhost:8080'))
       try {
         await ws.connect()
@@ -78,8 +185,8 @@ describe('ExtraNativeWebsocket', () => {
         ws.send('foo')
         await delay(1000)
 
-        expect(messageListener).toHaveBeenCalledTimes(1)
-        expect(messageListener).toHaveBeenCalledWith('foo')
+        expect(onMessage).toHaveBeenCalledTimes(1)
+        expect(onMessage).toHaveBeenCalledWith('foo')
       } finally {
         await ws.close()
         await promisify(server.close.bind(server))()
@@ -92,8 +199,8 @@ describe('ExtraNativeWebsocket', () => {
     server.on('connection', socket => {
       socket.send('foo')
     })
-
     const ws = new ExtraNativeWebSocket(() => new WebSocket('ws://localhost:8080'))
+
     try {
       const promise = waitForEmitter(ws, 'message')
       await ws.connect()
@@ -113,18 +220,17 @@ describe('ExtraNativeWebsocket', () => {
       server.on('connection', socket => {
         socket.send('hello')
       })
-
       const ws = new ExtraNativeWebSocket(() => new WebSocket('ws://localhost:8080'))
+      const onMessage = vi.fn()
+      ws.on('message', onMessage)
       try {
-        const messageListener = jest.fn()
-        ws.on('message', messageListener)
         await ws.connect()
 
         await ws.close()
         await ws.connect()
         await delay(1000)
 
-        expect(messageListener).toHaveBeenCalledTimes(2)
+        expect(onMessage).toHaveBeenCalledTimes(2)
       } finally {
         await ws.close()
         await promisify(server.close.bind(server))()
@@ -132,28 +238,25 @@ describe('ExtraNativeWebsocket', () => {
     })
   })
 
-  describe('bad connection', () => {
-    test('server is not open', async () => {
-      const ws = new ExtraNativeWebSocket(() => new WebSocket('ws://localhost:8080'))
+  test('edge: connection closed by the server', async () => {
+    const server = new WebSocketServer({ port: 8080 })
+    const onError = vi.fn()
+    const onClose = vi.fn()
+    const ws = new ExtraNativeWebSocket(() => new WebSocket('ws://localhost:8080'))
+    ws.on('error', onError)
+    ws.on('close', onClose)
+    try {
+      await ws.connect()
 
-      const err = await getErrorPromise(ws.connect())
+      server.clients.forEach(client => client.close())
+      await delay(1000)
 
-      expect(err).toBeInstanceOf(WebSocketError)
-      expect((err as WebSocketError).code).toBe(1006)
-    })
-
-    test('server down', async () => {
-      const server = new WebSocketServer({ port: 8080 })
-
-      const ws = new ExtraNativeWebSocket(() => new WebSocket('ws://localhost:8080'))
-      try {
-        await ws.connect()
-        server.clients.forEach(client => client.close())
-        await delay(1000)
-      } finally {
-        await ws.close()
-        await promisify(server.close.bind(server))()
-      }
-    })
+      expect(ws.getState()).toBe(State.Closed)
+      expect(onError).not.toHaveBeenCalled()
+      expect(onClose).toHaveBeenCalledOnce()
+    } finally {
+      await ws.close()
+      await promisify(server.close.bind(server))()
+    }
   })
 })
